@@ -1,0 +1,7 @@
+node_modules/
+public/pyodide/
+public/corrector.zip
+public/motor-config.js
+__pycache__/
+*.pyc
+.vercel

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Corrector TEDEF</title>
+<meta name="description" content="Corrige las tramas TEDEF observadas por la IAFAS. Todo se procesa dentro del navegador.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232747A8'/%3E%3Cpath d='M9 10h14M9 16h14M9 22h8' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="barra">
+  <div class="barra-in">
+    <div class="marca">
+      <span class="marca-sello" aria-hidden="true">T</span>
+      <div>
+        <div class="marca-nombre">Corrector TEDEF</div>
+        <div class="marca-sub" id="ipress-nombre">Tramas IPRESS → IAFAS</div>
+      </div>
+    </div>
+    <div class="barra-estado" id="motor-estado" data-estado="cargando"><span class="punto"></span><span>Cargando motor…</span></div>
+  </div>
+</header>
+
+<div class="marco">
+  <aside class="historial" aria-label="Lotes corregidos">
+    <button class="btn btn-primario btn-ancho" id="btn-nuevo" type="button">+ Corregir otro lote</button>
+    <h2 class="historial-titulo">Lotes corregidos</h2>
+    <ul class="historial-lista" id="historial-lista"></ul>
+    <p class="historial-nota" id="historial-nota">Se guardan solo en este navegador, en esta computadora. Nada se sube a internet.</p>
+
+    <section class="carpeta" id="b-carpeta" hidden aria-labelledby="carpeta-tit">
+      <h2 class="historial-titulo" id="carpeta-tit">Guardar en una carpeta</h2>
+      <p class="historial-nota" id="carpeta-txt">Elige una carpeta de esta computadora y cada lote corregido se guardará ahí automáticamente.</p>
+      <div class="carpeta-acc">
+        <button class="btn btn-sec" id="btn-carpeta" type="button">Elegir carpeta</button>
+        <button class="btn btn-sec" id="btn-carpeta-quitar" type="button" hidden>Dejar de usar</button>
+      </div>
+      <p class="mensaje" id="carpeta-mensaje" role="status"></p>
+    </section>
+  </aside>
+
+  <main class="principal" id="principal">
+
+    <!-- ================= SUBIR ================= -->
+    <section class="vista" id="vista-subir">
+      <div class="subir-cab">
+        <h1>Corregir un lote</h1>
+        <p>Arrastra los dos archivos que te devuelve la IAFAS: el <b>ZIP del lote</b> con las tramas y el <b>Excel de errores</b>. Todo se procesa aquí, en tu navegador: las tramas no se envían a ningún servidor.</p>
+      </div>
+
+      <form id="form-subir" class="subir" novalidate>
+        <label class="zona" id="zona" for="input-archivos">
+          <input type="file" id="input-archivos" multiple accept=".zip,.xlsx">
+          <span class="zona-icono" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="44" height="44"><path d="M14 30v6h20v-6M24 10v20M16 18l8-8 8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="zona-texto">Suelta aquí el ZIP y el Excel</span>
+          <span class="zona-sub">o haz clic para buscarlos · puedes soltar los dos a la vez</span>
+        </label>
+
+        <div class="ranuras">
+          <div class="ranura" id="ranura-zip" data-vacia="1">
+            <span class="ranura-tipo">ZIP del lote</span>
+            <span class="ranura-nombre" id="nombre-zip">Falta</span>
+            <button type="button" class="ranura-quitar" data-quitar="zip" aria-label="Quitar ZIP">×</button>
+          </div>
+          <div class="ranura" id="ranura-excel" data-vacia="1">
+            <span class="ranura-tipo">Excel de errores</span>
+            <span class="ranura-nombre" id="nombre-excel">Falta</span>
+            <button type="button" class="ranura-quitar" data-quitar="excel" aria-label="Quitar Excel">×</button>
+          </div>
+        </div>
+
+        <div class="subir-acciones">
+          <button class="btn btn-primario btn-grande" id="btn-corregir" type="submit" disabled>Corregir lote</button>
+          <p class="mensaje" id="mensaje-subir" role="status"></p>
+        </div>
+      </form>
+
+      <ol class="pasos">
+        <li><b>Base Imponible</b> y tolerancias se cuadran moviendo céntimos en Tabla 3/4. La Tabla 1 nunca se toca.</li>
+        <li>Los errores de <b>código</b> (medicamento, procedimiento, CIE10) no se tocan: se avisa qué factura es.</li>
+        <li>Recibes el <b>ZIP listo para TEDEF</b> con las tramas, y el reporte en Excel aparte.</li>
+      </ol>
+    </section>
+
+    <!-- ================= PROCESANDO ================= -->
+    <section class="vista" id="vista-procesando" hidden>
+      <div class="procesando">
+        <div class="barra-progreso"><span></span></div>
+        <h2 id="procesando-tit">Corrigiendo el lote…</h2>
+        <p id="procesando-detalle">Leyendo tramas y errores</p>
+      </div>
+    </section>
+
+    <!-- ================= RESULTADO ================= -->
+    <section class="vista" id="vista-resultado" hidden>
+      <div class="lote-cab">
+        <div class="lote-id">
+          <span class="eyebrow" id="r-eyebrow">Lote</span>
+          <h1 class="lote-num" id="r-lote">—</h1>
+          <div class="chips" id="r-chips"></div>
+        </div>
+        <div class="estado" id="r-estado"></div>
+      </div>
+
+      <section class="veredicto" id="b-reenvio" hidden>
+        <div class="veredicto-cab" id="v-cab"></div>
+        <div class="veredicto-aviso" id="v-lote" hidden></div>
+        <h3 class="sub-tit">Lo que observó la IAFAS en el envío anterior</h3>
+        <ul class="v-items" id="v-items"></ul>
+        <div id="v-nuevos" hidden>
+          <h3 class="sub-tit">Avisos en este envío</h3>
+          <ul class="v-items" id="v-nuevos-lista"></ul>
+        </div>
+        <p class="v-pie" id="v-pie"></p>
+      </section>
+
+      <div class="kpis" id="r-kpis"></div>
+
+      <section class="reenvio" id="b-volver" hidden>
+        <div class="reenvio-cab">
+          <div>
+            <h2 class="bloque-tit">¿Ya arreglaron este lote?</h2>
+            <p class="bloque-sub">Cuando la clínica arregle lo observado, sube el <b>ZIP corregido</b> y el <b>Excel de errores</b> de este mismo lote. El sistema lo vuelve a cuadrar y te dice si ya pasa.</p>
+          </div>
+          <button class="btn btn-primario" id="btn-volver" type="button">Volver a subir lote corregido</button>
+        </div>
+        <form id="form-reenvio" class="reenvio-form" hidden novalidate>
+          <label class="zona zona-chica" id="zona-reenvio" for="input-reenvio">
+            <input type="file" id="input-reenvio" multiple accept=".zip,.xlsx">
+            <span class="zona-texto">Suelta aquí el ZIP corregido y el Excel de errores</span>
+            <span class="zona-sub">o haz clic para buscarlos</span>
+          </label>
+          <div class="ranuras">
+            <div class="ranura" id="ranura-rzip" data-vacia="1">
+              <span class="ranura-tipo">ZIP corregido</span>
+              <span class="ranura-nombre" id="nombre-rzip">Falta</span>
+              <button type="button" class="ranura-quitar" data-rquitar="zip" aria-label="Quitar ZIP">×</button>
+            </div>
+            <div class="ranura" id="ranura-rexcel" data-vacia="1">
+              <span class="ranura-tipo">Excel de errores</span>
+              <span class="ranura-nombre" id="nombre-rexcel">Falta</span>
+              <button type="button" class="ranura-quitar" data-rquitar="excel" aria-label="Quitar Excel">×</button>
+            </div>
+          </div>
+          <div class="subir-acciones">
+            <button class="btn btn-primario" id="btn-verificar" type="submit" disabled>Verificar si ya pasa</button>
+            <button class="btn" id="btn-cancelar-reenvio" type="button">Cancelar</button>
+            <p class="mensaje" id="mensaje-reenvio" role="status"></p>
+          </div>
+        </form>
+      </section>
+
+      <div class="rejilla">
+        <div class="col-izq">
+          <section class="bloque" id="b-avisos" hidden>
+            <h2 class="bloque-tit">Avisos de código <span class="contador" id="c-avisos"></span></h2>
+            <p class="bloque-sub">No se corrigieron ni se retiraron. Revisa estas facturas con quien corresponda.</p>
+            <ul class="avisos" id="r-avisos"></ul>
+          </section>
+
+          <section class="bloque" id="b-pendientes" hidden>
+            <h2 class="bloque-tit">Pendientes de revisión <span class="contador peligro" id="c-pendientes"></span></h2>
+            <ul class="pendientes" id="r-pendientes"></ul>
+          </section>
+
+          <section class="bloque">
+            <div class="pestanas" role="tablist">
+              <button role="tab" class="pestana" aria-selected="true" data-pestana="errores">Errores del Excel <span id="t-errores"></span></button>
+              <button role="tab" class="pestana" aria-selected="false" data-pestana="cambios">Cambios en las tramas <span id="t-cambios"></span></button>
+              <button role="tab" class="pestana" aria-selected="false" data-pestana="verificacion">Verificación</button>
+            </div>
+            <div class="panel" id="p-errores"></div>
+            <div class="panel" id="p-cambios" hidden></div>
+            <div class="panel" id="p-verificacion" hidden></div>
+          </section>
+        </div>
+
+        <aside class="col-der">
+          <section class="archivos">
+            <h2 class="bloque-tit">Para enviar a TEDEF</h2>
+            <div class="zipcard" id="zipcard" draggable="true" title="Arrástralo a una carpeta o al escritorio">
+              <div class="zipcard-icono" aria-hidden="true">ZIP</div>
+              <div class="zipcard-txt">
+                <div class="zipcard-nombre" id="zip-nombre"></div>
+                <div class="zipcard-meta" id="zip-meta"></div>
+              </div>
+            </div>
+            <a class="btn btn-primario btn-ancho" id="btn-zip" href="#">Descargar ZIP corregido</a>
+            <p class="ayuda">Contiene solo las tramas, con los mismos nombres del original. También puedes <b>arrastrar</b> la tarjeta a una carpeta (Chrome / Edge) y desde ahí subirla a TEDEF.</p>
+            <p class="ayuda ok" id="guardado-en" hidden></p>
+
+            <h3 class="sub-tit">Tramas una por una</h3>
+            <ul class="tramas" id="r-tramas"></ul>
+            <div class="tramas-acc">
+              <label class="check-todos"><input type="checkbox" id="check-todos"> Todas</label>
+              <button class="btn btn-sec" id="btn-seleccion" type="button" disabled>Descargar seleccionadas</button>
+            </div>
+
+            <h3 class="sub-tit">Reporte</h3>
+            <a class="filita" id="btn-reporte" href="#">
+              <span class="filita-ico xls" aria-hidden="true">XLS</span>
+              <span class="filita-txt"><b>REPORTE_correcciones.xlsx</b><span>Detalle de cada error, cambio y aviso</span></span>
+            </a>
+
+            <button class="btn btn-sec btn-ancho btn-borrar" id="btn-borrar" type="button">Borrar este lote del historial</button>
+          </section>
+        </aside>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
