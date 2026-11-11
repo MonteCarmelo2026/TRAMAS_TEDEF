@@ -319,3 +319,19 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .btn-borrar { margin-top: 10px; color: var(--peligro); font-size: 13px; }
 .veredicto-tit.grande { font-size: 30px; letter-spacing: .02em; }
 .historial-vacio { font-size: 13px; color: var(--tinta-3); padding: 4px 2px; }
+
+/* ---------- retiro de facturas / carpeta para TEDEF ---------- */
+.retiro { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; padding: 14px 16px; border: 1px solid var(--linea); border-radius: 12px; background: var(--fondo-2, rgba(127,127,127,.06)); }
+.retiro-txt { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.retiro-txt span { color: var(--tinta-3); font-size: 13px; }
+.retiro-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.aviso.retirable { display: grid; grid-template-columns: auto auto 1fr; align-items: start; column-gap: 12px; }
+.aviso.retirable input[type="checkbox"] { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--primario, #2747a8); }
+.aviso.retirable .aviso-tipo, .aviso.retirable .aviso-det { grid-column: 3; }
+.aviso-fijo { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--tinta-3); }
+.alerta { padding: 10px 12px; border-radius: 10px; font-size: 13.5px; line-height: 1.4; background: rgba(240,160,0,.14); border: 1px solid rgba(240,160,0,.45); margin-bottom: 12px; }
+.carpeta-principal { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.otras { margin: 12px 0; border-top: 1px solid var(--linea); padding-top: 10px; }
+.otras > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--tinta-2, inherit); padding: 4px 0; }
+.otras[open] > summary { margin-bottom: 10px; }
+.retirada-lista { margin: 10px 0 0; padding-left: 18px; font-size: 13px; }

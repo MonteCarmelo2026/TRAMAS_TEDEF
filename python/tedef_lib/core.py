@@ -40,7 +40,7 @@ from .gastos_calc import (calcular_suma_real, CAMPO_GASTO_MAP, CAMPOS_AMBIGUOS_P
                            suma_total_real)
 from .matcher import lines_for_numdoc
 from .reports import build_report_xlsx
-from .retirar_facturas import retirar_facturas_con_error_de_codigo, facturas_realmente_retiradas
+from .retirar_facturas import retirar_facturas_con_error_de_codigo, facturas_realmente_retiradas, retirar_facturas_elegidas
 from .avisos_codigos import avisar_errores_de_codigo, texto_avisos, agrupar_avisos, LINEAS_PROTEGIDAS
 from .verificacion_codigos import resolver_avisos, revisar_codigos_lote, advertencias_catalogos
 
@@ -123,7 +123,7 @@ def _verificar_lote_completo(lote):
 def run(zip_bytes, errores_path_or_bytes, catalogo_path_or_bytes=None,
         cie10_path_or_bytes=None, nomenclador_path_or_bytes=None,
         preguntar_texto=None, elegir_opcion=None, modo_codigos='avisar', retirar_facturas_codigo=None,
-        reenvio=False, previos=None):
+        reenvio=False, previos=None, retirar_facturas=None):
     """
     catalogo_path_or_bytes: catalogo GTIN (DS 024-2005-SA), para el error
         de codigo de producto de farmacia.
@@ -151,6 +151,9 @@ def run(zip_bytes, errores_path_or_bytes, catalogo_path_or_bytes=None,
     reenvio: True cuando se vuelve a subir un lote que la clinica ya arreglo
         (con el mismo Excel de errores): una factura que ya no viene en el ZIP
         cuenta como resuelta (se saco para enviarla aparte).
+    retirar_facturas: (modo 'avisar') numeros de factura con aviso de medicamento
+        o procedimiento que se sacan del lote antes de corregir (los elige la
+        clinica en pantalla). Las de solo CIE10 no se retiran.
     previos: avisos del envio anterior del mismo lote (para saber que codigo
         habia antes cuando el Excel no lo trae).
     """
@@ -186,7 +189,9 @@ def run(zip_bytes, errores_path_or_bytes, catalogo_path_or_bytes=None,
         # si la trama YA trae el codigo cambiado (lote arreglado y vuelto a
         # subir), ese aviso esta resuelto: no se avisa de nuevo
         avisos, avisos_resueltos = resolver_avisos(avisos, lote, error_rows, reenvio=reenvio, previos=previos)
-        error_rows = [r for r in error_rows if not r.get('_aviso_codigo')]
+        if retirar_facturas:
+            retiradas, avisos = retirar_facturas_elegidas(lote, error_rows, avisos, retirar_facturas, lote_numero)
+        error_rows = [r for r in error_rows if not r.get('_aviso_codigo') and not r.get('_retirada')]
     # revisar TODOS los codigos del lote contra los catalogos (GTIN / CIE10),
     # no solo los que trae el Excel: lo que no este activo se avisa antes de enviar
     advertencias_cat = []
@@ -470,7 +475,7 @@ def run(zip_bytes, errores_path_or_bytes, catalogo_path_or_bytes=None,
         f"({'se corto temprano, ya no quedaba nada por corregir' if pasadas_realizadas < MAX_PASADAS else 'se agotaron las 3'})\n"
         f"Errores en el Excel: {total_errores_excel} (reconocidos: {total_errores_reconocidos})\n"
         f"Archivos leidos del ZIP: {len(lote.tablas) + len(lote.sin_reconocer)}\n"
-        f"{('Facturas RETIRADAS por error de codigo (4028/3029): ' + str(len(facturas_retiradas)) + (' -> ' + ', '.join(facturas_retiradas) if facturas_retiradas else '') + chr(10)) if modo_codigos == 'retirar' else ''}"
+        f"{('Facturas RETIRADAS por error de codigo (4028/3029): ' + str(len(facturas_retiradas)) + (' -> ' + ', '.join(facturas_retiradas) if facturas_retiradas else '') + chr(10)) if (modo_codigos == 'retirar' or retiradas) else ''}"
         f"{'Facturas con error de codigo que YA no venian en el ZIP: ' + ', '.join(facturas_ausentes) + chr(10) if facturas_ausentes else ''}"
         f"Cambios aplicados: {total_cambios}\n"
         f"Pendientes de revision manual: {len(pendientes)}\n"

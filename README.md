@@ -39,27 +39,26 @@ Abrir **http://localhost:3000**.
   y en ese navegador. Se guardan los últimos 40 lotes con sus archivos para
   volver a descargarlos. Cada lote se puede borrar con *Borrar este lote del
   historial*. En modo incógnito no se guarda.
-- **Carpeta en la computadora (opcional, Chrome y Edge)**: en la columna
-  izquierda, *Guardar en una carpeta → Elegir carpeta*. Desde ahí, cada lote
-  corregido se guarda solo en una subcarpeta (`Lote 1000852 - fecha hora`) con
-  el ZIP corregido y el reporte. El navegador puede pedir permiso de nuevo
+- **Carpeta en la computadora (Chrome y Edge)**: cada lote final se guarda en
+  `Lote NNNNNNN` con las tramas sueltas. El navegador puede pedir permiso de nuevo
   después de cerrarlo.
 - Las descargas normales van a la carpeta de Descargas.
 
 ## Cómo se usa
 
-1. Arrastra el ZIP y el Excel de errores, y pulsa **Corregir lote**. La
-   primera vez el motor tarda unos segundos en cargar (arriba a la derecha
-   aparece "Listo para corregir").
-2. El resultado muestra el estado (*Listo para enviar*, *Listo con avisos* o
-   *Revisar antes de enviar*), los avisos de código (medicamento, procedimiento,
-   CIE10: **no se tocan, solo se avisa la factura**), los pendientes, cada error
-   del Excel con lo que se hizo, cada cambio en las tramas y la verificación
-   final de **todas** las facturas.
-3. **Para enviar a TEDEF**: *Descargar ZIP corregido* (solo las tramas, mismos
-   nombres y orden que el original), o arrastrar la tarjeta del ZIP a una
-   carpeta (Chrome / Edge). También se pueden bajar las tramas una por una o
-   solo las seleccionadas, y el reporte en Excel.
+1. Arrastra el ZIP y el Excel de errores, y pulsa **Corregir lote**.
+2. Si el lote tiene facturas con **medicamento o procedimiento observado**, aparecen
+   en "Avisos de código" con una casilla. Marca las que quieres sacar del lote
+   (vienen todas marcadas) y pulsa **Retirar facturas y generar lote final**. El
+   resto se corrige y queda **Listo para enviar a TEDEF**. Las facturas retiradas
+   quedan listadas (y en el reporte) para pedir el código a TEDEF y reenviarlas aparte.
+   Los errores de **CIE10** no se retiran: se corrigen en el sistema de la clínica.
+3. **Guardar carpeta para TEDEF** (Chrome / Edge): la primera vez eliges una
+   carpeta de tu computadora; el sistema crea dentro `Lote NNNNNNN` con las
+   tramas **sueltas (.txt), sin ZIP**. El reporte en Excel queda al lado, fuera de
+   esa carpeta. En TEDEF abres la carpeta, **Ctrl + A** y subes. Cuando el lote ya
+   es final y la carpeta está elegida, se guarda sola.
+4. En "Otras descargas" siguen el ZIP, las tramas una por una y la selección.
 
 ### Volver a subir un lote corregido
 

@@ -47,7 +47,7 @@ self.onmessage = async (e) => {
     py.FS.writeFile(dir + '/lote.zip', new Uint8Array(job.zip));
     py.FS.writeFile(dir + '/errores.xlsx', new Uint8Array(job.excel));
     const procesar = py.globals.get('web_api').procesar;
-    const json = procesar(dir + '/lote.zip', dir + '/errores.xlsx', dir + '/out', 'avisar', job.zipNombre, job.previo || null);
+    const json = procesar(dir + '/lote.zip', dir + '/errores.xlsx', dir + '/out', 'avisar', job.zipNombre, job.previo || null, job.retirar || null);
     procesar.destroy();
     const archivos = {};
     const transfer = [];

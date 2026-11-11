@@ -51,12 +51,12 @@
     const el = $('#motor-estado');
     el.dataset.estado = est; el.lastElementChild.textContent = txt;
   }
-  async function procesar(zipFile, excelFile, previo) {
+  async function procesar(zipFile, excelFile, previo, retirar) {
     const id = nuevoId();
     const [zip, excel] = await Promise.all([zipFile.arrayBuffer(), excelFile.arrayBuffer()]);
     return new Promise((ok, mal) => {
       espera.set(id, { ok, mal });
-      motor.postMessage({ id, zip, excel, zipNombre: zipFile.name, previo: previo ? JSON.stringify(previo) : null }, [zip, excel]);
+      motor.postMessage({ id, zip, excel, zipNombre: zipFile.name, previo: previo ? JSON.stringify(previo) : null, retirar: retirar && retirar.length ? JSON.stringify(retirar) : null }, [zip, excel]);
     });
   }
 
@@ -148,22 +148,26 @@
   $('#input-archivos').addEventListener('change', (e) => { asignar(e.target.files); e.target.value = ''; });
   $$('[data-quitar]').forEach((b) => b.addEventListener('click', () => { estado[b.dataset.quitar] = null; pintarRanuras(); }));
 
-  async function correr(zipFile, excelFile, previoReg, titulo) {
+  const retirables = (R) => [...new Set((R.avisos || []).filter((x) => x.clave === 'medicamento' || x.clave === 'procedimiento').map((x) => x.factura))];
+
+  async function correr(zipFile, excelFile, previoReg, titulo, retirar) {
     const permisoCarpeta = await pedirPermisoCarpeta();   // necesita el clic del usuario: se pide antes
     $('#procesando-tit').textContent = titulo;
     $('#procesando-detalle').textContent = zipFile.name;
     mostrar('procesando');
-    const m = await procesar(zipFile, excelFile, previoReg ? previoReg.resumen : null);
+    const m = await procesar(zipFile, excelFile, previoReg ? previoReg.resumen : null, retirar);
     const reg = {
       id: m.id,
       creado: Date.now(),
       padre: previoReg ? previoReg.id : null,
       entradas: { zip: zipFile.name, excel: excelFile.name },
+      originales: { zip: new Blob([await zipFile.arrayBuffer()], { type: 'application/zip' }), excel: new Blob([await excelFile.arrayBuffer()]) },
       resumen: m.resumen,
       archivos: Object.fromEntries(Object.entries(m.archivos).map(([n, d]) => [n, new Blob([d], { type: tipoMime(n) })])),
     };
+    // solo se guarda sola en la carpeta cuando el lote ya es final (sin facturas por retirar)
+    if (permisoCarpeta && !retirables(m.resumen).length) reg.guardadoEn = await guardarEnCarpeta(reg);
     try { await guardarLote(reg); await podarHistorial(); } catch (err) { console.warn('No se pudo guardar en el historial', err); }
-    if (permisoCarpeta) reg.guardadoEn = await guardarEnCarpeta(reg);
     return reg;
   }
   const tipoMime = (n) => (n.endsWith('.zip') ? 'application/zip' : n.endsWith('.xlsx')
@@ -326,10 +330,11 @@
     $('#b-carpeta').hidden = !soportaCarpeta;
     if (!soportaCarpeta) return;
     $('#btn-carpeta').textContent = carpeta ? 'Cambiar carpeta' : 'Elegir carpeta';
+    $('#b-guardar').hidden = !soportaCarpeta; $('#sin-carpeta').hidden = soportaCarpeta;
     $('#btn-carpeta-quitar').hidden = !carpeta;
     $('#carpeta-txt').innerHTML = carpeta
-      ? `Cada lote corregido se guarda también en la carpeta <b>${esc(carpeta.name)}</b>.`
-      : 'Elige una carpeta de esta computadora y cada lote corregido se guardará ahí automáticamente.';
+      ? `Cada lote final se guarda en <b>${esc(carpeta.name)}</b>, en su propia carpeta con las tramas sueltas.`
+      : 'Elige una carpeta de esta computadora: cada lote final se guarda ahí en su propia carpeta con las tramas sueltas.';
   }
   async function pedirPermisoCarpeta() {
     if (!carpeta) return false;
@@ -340,27 +345,53 @@
     } catch { return false; }
   }
   const limpioNombre = (s) => String(s).replace(/[\\/:*?"<>|]+/g, '_').trim();
+  async function escribir(dir, nombre, blob) {
+    const f = await dir.getFileHandle(nombre, { create: true });
+    const w = await f.createWritable();
+    await w.write(blob);
+    await w.close();
+  }
+  // Crea  <carpeta elegida>/Lote N/  con las tramas .txt sueltas (sin ZIP),
+  // y el reporte AL LADO (fuera de la carpeta del lote, para que Ctrl+A en TEDEF solo tome las tramas)
   async function guardarEnCarpeta(reg) {
     try {
       const m = reg.resumen.meta || {};
-      const d = new Date(reg.creado);
-      const p2 = (n) => String(n).padStart(2, '0');
-      const sello = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}${p2(d.getMinutes())}`;
-      const nombre = limpioNombre(`Lote ${m.lote || 'sin numero'}${m.envio ? ` envio ${m.envio}` : ''}${reg.padre ? ' (reenvio)' : ''} - ${sello}`);
+      const nombre = limpioNombre(`Lote ${m.lote || 'sin numero'}${m.envio ? ` envio ${m.envio}` : ''}`);
       const dir = await carpeta.getDirectoryHandle(nombre, { create: true });
-      const A = reg.resumen.archivos;
-      for (const n of [A.zip.nombre, A.reporte.nombre]) {
-        const f = await dir.getFileHandle(n, { create: true });
-        const w = await f.createWritable();
-        await w.write(reg.archivos[n]);
-        await w.close();
-      }
-      return `${carpeta.name}/${nombre}`;
+      for (const t of reg.resumen.archivos.tramas) await escribir(dir, t.nombre, reg.archivos[t.nombre]);
+      await escribir(carpeta, `REPORTE ${nombre}.xlsx`, reg.archivos[reg.resumen.archivos.reporte.nombre]);
+      return `${carpeta.name}\\${nombre}`;
     } catch (err) {
       console.warn(err);
       return null;
     }
   }
+  async function guardarAhora(reg) {
+    if (!soportaCarpeta) return;
+    mensaje('#guardar-mensaje', '');
+    try {
+      if (!carpeta) {
+        carpeta = await window.showDirectoryPicker({ id: 'corrector-tedef', mode: 'readwrite' });
+        await guardarAjuste('carpeta', carpeta).catch(() => {});
+        pintarCarpeta();
+      }
+      if (!(await pedirPermisoCarpeta())) { mensaje('#guardar-mensaje', 'Hace falta permiso para escribir en esa carpeta.', true); return; }
+      const donde = await guardarEnCarpeta(reg);
+      if (!donde) { mensaje('#guardar-mensaje', 'No se pudo guardar en esa carpeta. Elige otra con "Cambiar carpeta".', true); return; }
+      reg.guardadoEn = donde;
+      await guardarLote(reg).catch(() => {});
+      mostrarGuardado(reg);
+    } catch (err) {
+      if (err && err.name !== 'AbortError') mensaje('#guardar-mensaje', 'No se pudo guardar en la carpeta.', true);
+    }
+  }
+  function mostrarGuardado(reg) {
+    const g = $('#guardado-en');
+    g.hidden = !reg.guardadoEn;
+    g.textContent = reg.guardadoEn ? `Listo: ${reg.guardadoEn}. En TEDEF abre esa carpeta, Ctrl + A y sube.` : '';
+    $('#btn-guardar').textContent = reg.guardadoEn ? 'Guardar de nuevo' : 'Guardar carpeta para TEDEF';
+  }
+  $('#btn-guardar').addEventListener('click', () => { if (estado.registro) guardarAhora(estado.registro); });
   $('#btn-carpeta').addEventListener('click', async () => {
     try {
       carpeta = await window.showDirectoryPicker({ id: 'corrector-tedef', mode: 'readwrite' });
@@ -397,11 +428,14 @@
     $('#r-chips').innerHTML = chips.map(([k, v]) => `<span class="chip">${esc(k)} <b>${esc(v)}</b></span>`).join('');
 
     const nAvisos = (R.avisos || []).length;
+    const retirablesRec = new Set(retirables(R));
     const nPend = (R.pendientes || []).length;
     const nFacPend = new Set([...(R.pendientes || []).map((p) => p.factura), ...(R.verificacion || []).map((v) => v.split(':')[0].trim())]).size;
     const E = {
-      listo: ['✓', 'Listo para enviar', 'Todos los errores quedaron corregidos y la verificación final salió limpia.'],
-      avisos: ['!', `Listo, con ${nAvisos} aviso${nAvisos === 1 ? '' : 's'} de código`, 'Las tramas cuadran. Hay facturas con códigos que la clínica debe revisar.'],
+      listo: ['✓', 'Listo para enviar a TEDEF', (R.facturas_retiradas || []).length
+        ? `Se retiraron ${(R.facturas_retiradas || []).length} factura(s) con error de código y el resto del lote cuadra.`
+        : 'Todos los errores quedaron corregidos y la verificación final salió limpia.'],
+      avisos: ['!', `${nAvisos} factura${nAvisos === 1 ? '' : 's'} con error de código`, retirablesRec.size ? 'Las tramas cuadran, pero TEDEF rechazaría el lote con esas facturas. Retíralas abajo.' : 'Las tramas cuadran. Hay códigos CIE10 que la clínica debe corregir.'],
       revisar: ['×', 'Revisar antes de enviar', `${nFacPend} factura${nFacPend === 1 ? '' : 's'} con problemas sin resolver. Míralos abajo antes de subir el lote.`],
     }[R.estado] || ['?', R.estado, ''];
     const est = $('#r-estado');
@@ -417,19 +451,25 @@
       ['Facturas por revisar', nFacPend, 'peligro'],
       ['Facturas en el lote', m.facturas ?? 0, ''],
     ];
-    const fuera = new Set((R.errores || []).filter((e) => e.categoria === 'retirada').map((e) => e.factura)).size;
-    if (fuera) kpis.splice(3, 0, ['Fuera del lote', fuera, '']);
+    const fuera = (R.facturas_retiradas || []).length;
+    if (fuera) kpis.splice(3, 0, ['Facturas retiradas', fuera, 'aviso']);
     $('#r-kpis').style.setProperty('--kpi-n', kpis.length);
     $('#r-kpis').innerHTML = kpis.map(([l, n, t]) => `<div class="kpi" data-t="${t}" data-cero="${n ? 0 : 1}"><span class="kpi-num">${esc(n)}</span><span class="kpi-lbl">${esc(l)}</span></div>`).join('');
 
-    // avisos
+    // avisos (los de medicamento/procedimiento se pueden retirar; CIE10 no)
     $('#b-avisos').hidden = !nAvisos;
     $('#c-avisos').textContent = nAvisos;
-    $('#r-avisos').innerHTML = (R.avisos || []).map((a) => `<li class="aviso">
+    $('#b-retiro').hidden = !retirablesRec.size;
+    $('#retiro-todas').checked = true;
+    mensaje('#mensaje-retiro', '');
+    $('#r-avisos').innerHTML = (R.avisos || []).map((a) => {
+      const puede = retirablesRec.has(a.factura) && (a.clave === 'medicamento' || a.clave === 'procedimiento');
+      return `<li class="aviso${puede ? ' retirable' : ''}">
+      ${puede ? `<input type="checkbox" class="sel-retiro" value="${esc(a.factura)}" checked aria-label="Retirar la factura ${esc(factura(a.factura))}">` : ''}
       <span class="aviso-fac">${esc(factura(a.factura))}</span>
       <span class="aviso-tipo">${esc(tipoAviso(a.tipo))} <code class="mono">${esc(a.codigo_observado)}</code></span>
-      <span class="aviso-det">${a.dato_en_trama ? esc(a.dato_en_trama.replace('(la factura NO viene en este ZIP)', 'La factura no viene en este ZIP')) : ''}${a.coerror ? ` <code>coError ${esc(a.coerror)}</code>` : ''}</span>
-    </li>`).join('');
+      <span class="aviso-det">${a.dato_en_trama ? esc(a.dato_en_trama.replace('(la factura NO viene en este ZIP)', 'La factura no viene en este ZIP')) : ''}${a.coerror ? ` <code>coError ${esc(a.coerror)}</code>` : ''}${!puede ? '<br><span class="aviso-fijo">El CIE10 no se retira: se corrige en el sistema de la clínica.</span>' : ''}</span>
+    </li>`; }).join('');
 
     // pendientes
     $('#b-pendientes').hidden = !nPend;
@@ -444,6 +484,13 @@
       return `<li class="pendiente"><div class="pend-cab"><b>${esc(factura(f))}</b><span>${esc(tipos.join(' · '))}</span></div>
         <details><summary>Ver detalle (${items.length})</summary><ul>${items.map((p) => `<li><b>${esc(limpiarTipo(p.tipo))}:</b> ${esc(p.detalle)}</li>`).join('')}</ul></details></li>`;
     }).join('');
+
+    // facturas retiradas
+    const ret = R.retiradas_detalle || [];
+    $('#b-retiradas').hidden = !ret.length;
+    $('#c-retiradas').textContent = new Set(ret.map((x) => x.factura)).size;
+    $('#r-retiradas').innerHTML = ret.map((x) => `<li class="aviso"><span class="aviso-fac">${esc(factura(x.factura))}</span>
+      <span class="aviso-tipo">${esc(tipoAviso(x.motivo))} <code class="mono">${esc(x.codigo)}</code></span></li>`).join('');
 
     // errores
     const errs = R.errores || [];
@@ -504,15 +551,46 @@
     }).join('');
     $('#check-todos').checked = false;
     actualizarSeleccion();
-    const g = $('#guardado-en');
-    g.hidden = !reg.guardadoEn;
-    g.textContent = reg.guardadoEn ? `Guardado también en la carpeta ${reg.guardadoEn}` : '';
 
+    const al = $('#alerta-retirables');
+    al.hidden = !retirablesRec.size;
+    al.innerHTML = retirablesRec.size ? `<b>Todavía no es el lote final.</b> Tiene ${retirablesRec.size} factura(s) con error de código y TEDEF las rechazaría. Retíralas en "Avisos de código" y luego guarda la carpeta.` : '';
+    $('#btn-guardar').disabled = false;
+    mostrarGuardado(reg);
+    $('#otras').open = !soportaCarpeta;
     pintarVeredicto(reg);
     prepararReenvio(reg);
     mostrar('resultado');
     seleccionarPestana('errores');
   }
+
+  // ---------- retirar facturas con error de medicamento / procedimiento ----------
+  $('#retiro-todas').addEventListener('change', (e) => { $$('.sel-retiro').forEach((c) => { c.checked = e.target.checked; }); });
+  $('#r-avisos').addEventListener('change', (e) => {
+    if (e.target.matches('.sel-retiro')) $('#retiro-todas').checked = $$('.sel-retiro').every((c) => c.checked);
+  });
+  $('#btn-retirar').addEventListener('click', async () => {
+    const reg = estado.registro;
+    const sel = $$('.sel-retiro').filter((c) => c.checked).map((c) => c.value);
+    if (!reg || !estado.motorListo) return;
+    if (!sel.length) { mensaje('#mensaje-retiro', 'Marca al menos una factura para retirar.', true); return; }
+    if (!reg.originales) { mensaje('#mensaje-retiro', 'Este lote es antiguo y no guardó los archivos originales. Súbelo de nuevo.', true); return; }
+    try {
+      const padre = reg.padre ? await leerLote(reg.padre).catch(() => null) : null;
+      const zipF = new File([reg.originales.zip], reg.entradas.zip, { type: 'application/zip' });
+      const xlF = new File([reg.originales.excel], reg.entradas.excel);
+      const nuevo = await correr(zipF, xlF, padre, 'Retirando facturas y generando el lote final…', sel);
+      // el lote final reemplaza al anterior en el historial
+      const hijos = (await todosLotes()).filter((l) => l.padre === reg.id);
+      for (const h of hijos) { h.padre = nuevo.id; await guardarLote(h); }
+      await borrarLote(reg.id);
+      pintarResultado(nuevo);
+      cargarHistorial();
+    } catch (err) {
+      mostrar('resultado');
+      mensaje('#mensaje-retiro', err.message, true);
+    }
+  });
 
   // ---------- reenvío: veredicto ----------
   const ESTADO_ITEM = {

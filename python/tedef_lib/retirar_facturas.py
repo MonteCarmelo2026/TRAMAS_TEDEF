@@ -121,3 +121,50 @@ def retirar_facturas_con_error_de_codigo(lote, error_rows, lote_numero=''):
 
 def facturas_realmente_retiradas(retiradas):
     return sorted({r['factura'] for r in retiradas if not str(r.get('lineas_retiradas', '')).startswith('NO venia')})
+
+
+def retirar_facturas_elegidas(lote, error_rows, avisos, seleccion, lote_numero=''):
+    """Retira del lote las facturas que el usuario eligio (solo las que tienen
+    un aviso de MEDICAMENTO o PROCEDIMIENTO; las de solo CIE10 no se retiran).
+    Saca la factura de TODAS las tablas, marca sus filas del Excel como
+    retiradas y devuelve (retiradas, avisos_restantes). Modifica `lote` y
+    `error_rows` en sitio."""
+    seleccion = {str(x).strip() for x in (seleccion or [])}
+    retirables = {a['factura'] for a in avisos if a.get('clave') in ('medicamento', 'procedimiento')}
+    elegidas = seleccion & retirables
+    if not elegidas:
+        return [], avisos
+
+    lineas_quitadas = {nd: {} for nd in elegidas}
+    for codigo_tabla, entry in lote.tablas.items():
+        conservar = []
+        for linea in entry['lines']:
+            nd = _numdoc_de_linea(codigo_tabla, linea)
+            if nd in elegidas:
+                lineas_quitadas[nd][codigo_tabla] = lineas_quitadas[nd].get(codigo_tabla, 0) + 1
+            else:
+                conservar.append(linea)
+        entry['lines'][:] = conservar
+
+    retiradas, restantes = [], []
+    for a in avisos:
+        nd = a['factura']
+        if nd not in elegidas:
+            restantes.append(a)
+            continue
+        quitadas = ', '.join(f"{t}: {n}" for t, n in sorted(lineas_quitadas[nd].items())) \
+            or 'NO venia en el ZIP (ya retirada antes)'
+        retiradas.append({
+            'lote': lote_numero, 'factura': nd, 'codigo_observado': a.get('codigo_observado', ''),
+            'motivo': a.get('tipo', ''), 'nro_linea_excel': a.get('nro_linea_excel', ''),
+            'lineas_retiradas': quitadas,
+        })
+    for row in error_rows:
+        nd = extract_numdoc(row.get('campo_clave', ''))
+        if nd in elegidas:
+            row['_estado'] = 'Factura RETIRADA del lote'
+            row['_accion'] = (f"La factura {nd} se retiro del lote (elegido por la clinica) por tener un codigo "
+                              f"de medicamento o procedimiento observado. Tramitar el codigo con TEDEF y "
+                              f"reenviar la factura aparte.")
+            row['_retirada'] = True
+    return retiradas, restantes

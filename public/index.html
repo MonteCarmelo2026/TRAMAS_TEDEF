@@ -33,8 +33,8 @@
     <p class="historial-nota" id="historial-nota">Se guardan solo en este navegador, en esta computadora. Nada se sube a internet.</p>
 
     <section class="carpeta" id="b-carpeta" hidden aria-labelledby="carpeta-tit">
-      <h2 class="historial-titulo" id="carpeta-tit">Guardar en una carpeta</h2>
-      <p class="historial-nota" id="carpeta-txt">Elige una carpeta de esta computadora y cada lote corregido se guardará ahí automáticamente.</p>
+      <h2 class="historial-titulo" id="carpeta-tit">Carpeta para TEDEF</h2>
+      <p class="historial-nota" id="carpeta-txt">Elige una carpeta de esta computadora: cada lote final se guarda ahí en su propia carpeta con las tramas sueltas.</p>
       <div class="carpeta-acc">
         <button class="btn btn-sec" id="btn-carpeta" type="button">Elegir carpeta</button>
         <button class="btn btn-sec" id="btn-carpeta-quitar" type="button" hidden>Dejar de usar</button>
@@ -160,8 +160,25 @@
         <div class="col-izq">
           <section class="bloque" id="b-avisos" hidden>
             <h2 class="bloque-tit">Avisos de código <span class="contador" id="c-avisos"></span></h2>
-            <p class="bloque-sub">No se corrigieron ni se retiraron. Revisa estas facturas con quien corresponda.</p>
+            <p class="bloque-sub" id="avisos-sub">No se corrigieron. TEDEF rechazaría estas facturas mientras tengan el código observado.</p>
+            <div class="retiro" id="b-retiro" hidden>
+              <div class="retiro-txt">
+                <b>Facturas con medicamento o procedimiento observado</b>
+                <span>Marca las que quieres sacar del lote. El resto se corrige y queda listo para TEDEF.</span>
+              </div>
+              <div class="retiro-acc">
+                <label class="check-todos"><input type="checkbox" id="retiro-todas" checked> Todas</label>
+                <button class="btn btn-primario" id="btn-retirar" type="button">Retirar facturas y generar lote final</button>
+              </div>
+              <p class="mensaje" id="mensaje-retiro" role="status"></p>
+            </div>
             <ul class="avisos" id="r-avisos"></ul>
+          </section>
+
+          <section class="bloque" id="b-retiradas" hidden>
+            <h2 class="bloque-tit">Facturas retiradas <span class="contador" id="c-retiradas"></span></h2>
+            <p class="bloque-sub">Ya no están en el lote. Pide a TEDEF que agregue el código y reenvía cada factura aparte. La lista también está en el reporte.</p>
+            <ul class="avisos" id="r-retiradas"></ul>
           </section>
 
           <section class="bloque" id="b-pendientes" hidden>
@@ -184,28 +201,39 @@
         <aside class="col-der">
           <section class="archivos">
             <h2 class="bloque-tit">Para enviar a TEDEF</h2>
-            <div class="zipcard" id="zipcard" draggable="true" title="Arrástralo a una carpeta o al escritorio">
-              <div class="zipcard-icono" aria-hidden="true">ZIP</div>
-              <div class="zipcard-txt">
-                <div class="zipcard-nombre" id="zip-nombre"></div>
-                <div class="zipcard-meta" id="zip-meta"></div>
-              </div>
-            </div>
-            <a class="btn btn-primario btn-ancho" id="btn-zip" href="#">Descargar ZIP corregido</a>
-            <p class="ayuda">Contiene solo las tramas, con los mismos nombres del original. También puedes <b>arrastrar</b> la tarjeta a una carpeta (Chrome / Edge) y desde ahí subirla a TEDEF.</p>
-            <p class="ayuda ok" id="guardado-en" hidden></p>
+            <div class="alerta" id="alerta-retirables" hidden></div>
 
-            <h3 class="sub-tit">Tramas una por una</h3>
-            <ul class="tramas" id="r-tramas"></ul>
-            <div class="tramas-acc">
-              <label class="check-todos"><input type="checkbox" id="check-todos"> Todas</label>
-              <button class="btn btn-sec" id="btn-seleccion" type="button" disabled>Descargar seleccionadas</button>
+            <div class="carpeta-principal" id="b-guardar" hidden>
+              <button class="btn btn-primario btn-ancho btn-grande" id="btn-guardar" type="button">Guardar carpeta para TEDEF</button>
+              <p class="ayuda" id="guardar-ayuda">Crea la carpeta <b>Lote</b> con las tramas sueltas (.txt), sin ZIP. En TEDEF abre esa carpeta, selecciona todo con <b>Ctrl + A</b> y sube.</p>
+              <p class="ayuda ok" id="guardado-en" hidden></p>
+              <p class="mensaje" id="guardar-mensaje" role="status"></p>
             </div>
+            <p class="ayuda" id="sin-carpeta" hidden>Este navegador no puede guardar en una carpeta. Abre el sistema en <b>Chrome</b> o <b>Edge</b>; mientras tanto baja las tramas desde "Otras descargas".</p>
+
+            <details class="otras" id="otras">
+              <summary>Otras descargas</summary>
+              <div class="zipcard" id="zipcard" draggable="true" title="Arrástralo a una carpeta o al escritorio">
+                <div class="zipcard-icono" aria-hidden="true">ZIP</div>
+                <div class="zipcard-txt">
+                  <div class="zipcard-nombre" id="zip-nombre"></div>
+                  <div class="zipcard-meta" id="zip-meta"></div>
+                </div>
+              </div>
+              <a class="btn btn-sec btn-ancho" id="btn-zip" href="#">Descargar ZIP</a>
+
+              <h3 class="sub-tit">Tramas una por una</h3>
+              <ul class="tramas" id="r-tramas"></ul>
+              <div class="tramas-acc">
+                <label class="check-todos"><input type="checkbox" id="check-todos"> Todas</label>
+                <button class="btn btn-sec" id="btn-seleccion" type="button" disabled>Descargar seleccionadas</button>
+              </div>
+            </details>
 
             <h3 class="sub-tit">Reporte</h3>
             <a class="filita" id="btn-reporte" href="#">
               <span class="filita-ico xls" aria-hidden="true">XLS</span>
-              <span class="filita-txt"><b>REPORTE_correcciones.xlsx</b><span>Detalle de cada error, cambio y aviso</span></span>
+              <span class="filita-txt"><b>REPORTE_correcciones.xlsx</b><span>Detalle de cada error, cambio, aviso y factura retirada</span></span>
             </a>
 
             <button class="btn btn-sec btn-ancho btn-borrar" id="btn-borrar" type="button">Borrar este lote del historial</button>

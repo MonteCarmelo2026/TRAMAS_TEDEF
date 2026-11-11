@@ -93,18 +93,19 @@ def _txt(v):
     return '' if v is None else str(v)
 
 
-def procesar(zip_path, excel_path, out_dir, modo='avisar', zip_nombre='', previo_json=None):
+def procesar(zip_path, excel_path, out_dir, modo='avisar', zip_nombre='', previo_json=None, retirar_json=None):
     """previo_json: resumen (JSON) del envio anterior del MISMO lote cuando se
     vuelve a subir el lote ya arreglado. Activa el modo reenvio y agrega al
     resumen el bloque 'reenvio' con el veredicto."""
     previo = json.loads(previo_json) if previo_json else None
+    retirar = json.loads(retirar_json) if retirar_json else None
     reenvio = previo is not None
     os.makedirs(out_dir, exist_ok=True)
     with open(zip_path, 'rb') as f:
         zip_bytes = f.read()
 
     result = run(zip_bytes=zip_bytes, errores_path_or_bytes=excel_path, modo_codigos=modo, reenvio=reenvio,
-                 previos=(previo or {}).get('avisos') if reenvio else None)
+                 previos=(previo or {}).get('avisos') if reenvio else None, retirar_facturas=retirar)
     lote = result['lote']
 
     # ---- archivos de salida: mismo orden y nombres que el ZIP original
@@ -246,6 +247,8 @@ def procesar(zip_path, excel_path, out_dir, modo='avisar', zip_nombre='', previo
         'avisos': result['avisos'],
         'verificacion': result['verificacion'],
         'facturas_retiradas': result.get('facturas_retiradas', []),
+        'retiradas_detalle': [{'factura': r['factura'], 'motivo': r['motivo'], 'codigo': r['codigo_observado']}
+                              for r in result.get('retiradas', [])],
         'pasadas': result.get('pasadas'),
         'archivos': {
             'zip': {'nombre': nombre_zip, 'bytes': len(buf.getvalue())},
