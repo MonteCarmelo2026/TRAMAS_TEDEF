@@ -43,7 +43,7 @@ from .fix_base_imponible import fix_base_imponible_for_numdoc
 from .fix_monto_exonerado import fix_monto_exonerado_for_numdoc
 from .gastos_calc import (identificar_campo, calcular_suma_real, recalcular_gastos_prestacion, _norm,
                            campos_a_no_tocar, items_ambiguos_prestacion, items_bloqueados_prestacion,
-                           resolver_ambiguos_por_lote)
+                           resolver_ambiguos_por_lote, resolver_ambiguos_para_prestacion)
 
 
 def fix_gastos_tabla2(lote, error_rows, reporte, pendientes=None):
@@ -114,7 +114,8 @@ def fix_gastos_tabla2(lote, error_rows, reporte, pendientes=None):
         actual = num(get_field(date_lines[i2], S.DATE, campo_tabla2))
 
         if numdoc not in bloqueados_por_numdoc:
-            bloqueados_por_numdoc[numdoc] = campos_a_no_tocar(numdoc, dser_lines, resueltos_lote)
+            bloqueados_por_numdoc[numdoc] = campos_a_no_tocar(
+                numdoc, dser_lines, resolver_ambiguos_para_prestacion(numdoc, date_lines, dser_lines, dfar_lines))
         bloqueados = bloqueados_por_numdoc[numdoc]
 
         # OJO: el bloqueo por ambiguedad es POR CAMPO, no por prestacion

@@ -88,3 +88,12 @@ scripts/servir.js                       servidor local para npm start
 
 Para cambiar una regla de corrección se edita `python/tedef_lib/` y se vuelve a
 publicar (Vercel corre `npm run build` solo).
+
+
+## Opciones y reglas añadidas (nov 2026)
+
+- **Opción "cantidad 1 × monto"** (casilla en la pantalla de subida, apagada por defecto): cuando una multiplicación
+  Cantidad × Precio queda fuera de ±0.25 y el monto no se puede mover (DFAC es fijo), deja Cantidad = 1 y
+  Precio = Monto. Pierde la cantidad real; queda anotada en `REPORTE_correcciones.xlsx`. Código: `python/tedef_lib/fix_cantidad_uno.py`.
+- **Rubro 15 ambiguo resuelto con la propia factura**: si la Tabla 2 de esa prestación ya declara el rubro dentro de un
+  campo con suma exacta, el ajuste de Base Imponible puede usar servicios de ese campo (antes quedaba bloqueado).

@@ -76,6 +76,11 @@
         </div>
 
         <div class="subir-acciones">
+          <label class="opcion-extra">
+            <input type="checkbox" id="opt-cantidad-uno">
+            <span><b>Si una multiplicación no tiene solución, usar cantidad 1 × monto.</b>
+            <small>Solo cuando Cantidad × Precio no cuadra, el monto no se puede mover y ningún precio de 2 decimales lo arregla. Pierde la cantidad real (60 pasa a 1); queda anotada en el reporte. Apagado por defecto.</small></span>
+          </label>
           <button class="btn btn-primario btn-grande" id="btn-corregir" type="submit" disabled>Corregir lote</button>
           <p class="mensaje" id="mensaje-subir" role="status"></p>
         </div>
@@ -94,6 +99,7 @@
         <div class="barra-progreso"><span></span></div>
         <h2 id="procesando-tit">Corrigiendo el lote…</h2>
         <p id="procesando-detalle">Leyendo tramas y errores</p>
+        <button class="btn" id="btn-cancelar-proceso" type="button" hidden>Cancelar y reintentar</button>
       </div>
     </section>
 

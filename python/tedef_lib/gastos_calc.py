@@ -147,42 +147,63 @@ def resolver_ambiguos_por_lote(date_lines, dser_lines, dfar_lines):
     for rubro, candidatos in CAMPOS_AMBIGUOS_POR_RUBRO.items():
         votos = set()
         for numdoc in numdocs:
-            i2 = find_single_record(date_lines, S.DATE, numdoc)
-            if i2 is None:
-                continue
-            monto_rubro = 0.0
-            tiene_rubro = False
-            for i in lines_for_numdoc(dser_lines, S.DSER, numdoc):
-                linea = dser_lines[i]
-                if get_field(linea, S.DSER, 'CodRubro').strip() == rubro:
-                    tiene_rubro = True
-                    presentado = num(get_field(linea, S.DSER, 'MontoPresentado'))
-                    no_cubierto = num(get_field(linea, S.DSER, 'MontoNoCubierto'))
-                    monto_rubro += presentado - no_cubierto
-            if not tiene_rubro or abs(monto_rubro) < 0.005:
-                continue
-
-            voto_este = None
-            for campo in candidatos:
-                datos = _campo_por_nombre(campo)
-                if datos is None:
-                    continue
-                _, rubros_confirmados, incluir_t4, exento_flag = datos
-                confirmado = calcular_suma_real(numdoc, rubros_confirmados, incluir_t4,
-                                                 dser_lines, dfar_lines, exento_flag, campo_nombre=campo)
-                actual = num(get_field(date_lines[i2], S.DATE, campo))
-                # esta prestacion es evidencia utilizable solo si el campo
-                # candidato cuadra EXACTAMENTE incluyendo el rubro ambiguo
-                # (y no cuadraria sin el) - si no, es una prestacion con
-                # su propio error sin resolver, no evidencia confiable.
-                if abs(actual - (confirmado + monto_rubro)) < 0.01 and abs(actual - confirmado) >= 0.01:
-                    voto_este = campo
-                    break
-            if voto_este:
-                votos.add(voto_este)
-
+            voto = _voto_prestacion(numdoc, rubro, candidatos, date_lines, dser_lines, dfar_lines)
+            if voto:
+                votos.add(voto)
         resultado[rubro] = votos.pop() if len(votos) == 1 else None
     return resultado
+
+
+def _voto_prestacion(numdoc, rubro, candidatos, date_lines, dser_lines, dfar_lines):
+    """Evidencia de UNA prestacion sobre a que campo de Tabla 2 pertenece un
+    rubro ambiguo: el campo candidato que, sumando el monto de ese rubro a
+    su suma confirmada, reproduce EXACTAMENTE lo que la prestacion ya
+    declara (y que no cuadraria sin el rubro). None si no hay evidencia."""
+    i2 = find_single_record(date_lines, S.DATE, numdoc)
+    if i2 is None:
+        return None
+    monto_rubro = 0.0
+    tiene_rubro = False
+    for i in lines_for_numdoc(dser_lines, S.DSER, numdoc):
+        linea = dser_lines[i]
+        if get_field(linea, S.DSER, 'CodRubro').strip() == rubro:
+            tiene_rubro = True
+            presentado = num(get_field(linea, S.DSER, 'MontoPresentado'))
+            no_cubierto = num(get_field(linea, S.DSER, 'MontoNoCubierto'))
+            monto_rubro += presentado - no_cubierto
+    if not tiene_rubro or abs(monto_rubro) < 0.005:
+        return None
+    for campo in candidatos:
+        datos = _campo_por_nombre(campo)
+        if datos is None:
+            continue
+        _, rubros_confirmados, incluir_t4, exento_flag = datos
+        confirmado = calcular_suma_real(numdoc, rubros_confirmados, incluir_t4,
+                                         dser_lines, dfar_lines, exento_flag, campo_nombre=campo)
+        actual = num(get_field(date_lines[i2], S.DATE, campo))
+        # esta prestacion es evidencia utilizable solo si el campo
+        # candidato cuadra EXACTAMENTE incluyendo el rubro ambiguo
+        # (y no cuadraria sin el) - si no, es una prestacion con
+        # su propio error sin resolver, no evidencia confiable.
+        if abs(actual - (confirmado + monto_rubro)) < 0.01 and abs(actual - confirmado) >= 0.01:
+            return campo
+    return None
+
+
+def resolver_ambiguos_para_prestacion(numdoc, date_lines, dser_lines, dfar_lines):
+    """Como resolver_ambiguos_por_lote, pero para una prestacion concreta:
+    si el lote no da una resolucion unica para un rubro ambiguo, se usa la
+    evidencia de la PROPIA prestacion (su Tabla 2 ya declara ese rubro dentro
+    de un campo, con suma exacta). Solo se usa cuando esa prestacion
+    reproduce exactamente el total con ese rubro; si no, sigue sin resolver
+    (None) y el campo queda bloqueado como antes."""
+    resueltos = resolver_ambiguos_por_lote(date_lines, dser_lines, dfar_lines)
+    for rubro, candidatos in CAMPOS_AMBIGUOS_POR_RUBRO.items():
+        if resueltos.get(rubro) is None:
+            voto = _voto_prestacion(numdoc, rubro, candidatos, date_lines, dser_lines, dfar_lines)
+            if voto:
+                resueltos[rubro] = voto
+    return resueltos
 
 
 def _sin_tildes(s):
@@ -617,7 +638,7 @@ def _recalcular_gastos_prestacion_sin_guardas(numdoc, date_lines, dser_lines, df
     if i2 is None:
         return [], 0.0
 
-    resueltos = resolver_ambiguos_por_lote(date_lines, dser_lines, dfar_lines)
+    resueltos = resolver_ambiguos_para_prestacion(numdoc, date_lines, dser_lines, dfar_lines)
     no_tocar = campos_a_no_tocar(numdoc, dser_lines, resueltos)
 
     cambios = []
@@ -699,5 +720,11 @@ def campo_consistente(numdoc, campo, date_lines, dser_lines, dfar_lines):
     if i2 is None or datos is None:
         return False
     _, rubros, incluir_t4, flag = datos
+    # un rubro ambiguo resuelto (por el lote o por la propia prestacion)
+    # hacia este campo cuenta como parte de su suma real
+    resueltos = resolver_ambiguos_para_prestacion(numdoc, date_lines, dser_lines, dfar_lines)
+    extra = {r for r, c in resueltos.items() if c == campo}
+    if rubros is not None and extra:
+        rubros = rubros | extra
     real = calcular_suma_real(numdoc, rubros, incluir_t4, dser_lines, dfar_lines, flag, campo_nombre=campo)
     return abs(num(get_field(date_lines[i2], S.DATE, campo)) - real) < 0.005

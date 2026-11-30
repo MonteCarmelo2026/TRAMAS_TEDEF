@@ -34,31 +34,85 @@
   // ---------- motor (Web Worker) ----------
   const espera = new Map();
   let motor;
+  let vigilante = null;
+  function rechazarPendientes(msg) {
+    for (const [, p] of espera) p.mal(new Error(msg));
+    espera.clear();
+  }
   function iniciarMotor() {
-    motor = new Worker('motor.js');
+    estado.motorListo = false;
+    pintarMotor('cargando', 'Cargando motor…');
+    clearTimeout(vigilante);
+    // si en 45 s no está listo, se avisa en vez de quedarse mudo
+    vigilante = setTimeout(() => {
+      if (estado.motorListo) return;
+      pintarMotor('error', 'Motor lento · tocar para reintentar');
+      mensaje('#mensaje-subir', 'El motor está tardando más de lo normal en cargar (revisa la conexión a internet). Toca el aviso de arriba a la derecha para reintentar o recarga la página con Ctrl + F5.', true);
+    }, 45000);
+    try { motor = new Worker('motor.js'); } catch (err) {
+      pintarMotor('error', 'No se pudo iniciar el motor');
+      mensaje('#mensaje-subir', `Este navegador no pudo iniciar el motor (${err.message}). Usa Chrome o Edge actualizados.`, true);
+      return;
+    }
     motor.onmessage = (e) => {
       const m = e.data;
-      if (m.tipo === 'listo') { estado.motorListo = true; pintarMotor('listo', 'Listo para corregir'); actualizarBotones(); return; }
-      if (m.tipo === 'fallo') { pintarMotor('error', 'El motor no pudo cargar'); mensaje('#mensaje-subir', `No se pudo cargar el motor: ${m.error}. Recarga la página.`, true); return; }
+      if (m.tipo === 'listo') {
+        clearTimeout(vigilante);
+        estado.motorListo = true; pintarMotor('listo', 'Listo para corregir');
+        if (/^(El motor|No se pudo cargar el motor)/.test($('#mensaje-subir').textContent)) mensaje('#mensaje-subir', '');
+        actualizarBotones(); return;
+      }
+      if (m.tipo === 'fallo') {
+        clearTimeout(vigilante);
+        pintarMotor('error', 'Motor falló · tocar para reintentar');
+        mensaje('#mensaje-subir', `No se pudo cargar el motor: ${m.error}. Toca el aviso de arriba a la derecha para reintentar o recarga con Ctrl + F5.`, true);
+        return;
+      }
       const p = espera.get(m.id);
       if (!p) return;
       espera.delete(m.id);
       if (m.tipo === 'resultado') p.ok(m); else p.mal(new Error(m.error || 'Error al procesar el lote.'));
     };
-    motor.onerror = (e) => { pintarMotor('error', 'El motor falló'); console.error(e); };
+    const caida = (e) => {
+      console.error(e);
+      clearTimeout(vigilante);
+      estado.motorListo = false;
+      pintarMotor('error', 'Motor detenido · tocar para reintentar');
+      rechazarPendientes('El motor se detuvo (puede ser falta de memoria en esta computadora). Cierra otras pestañas, toca "Motor detenido" arriba para reiniciarlo y vuelve a corregir.');
+      actualizarBotones();
+    };
+    motor.onerror = caida;
+    motor.onmessageerror = caida;
   }
+  function reiniciarMotor() {
+    try { motor && motor.terminate(); } catch (_) { /* nada */ }
+    rechazarPendientes('Se canceló la corrección.');
+    iniciarMotor();
+  }
+  $('#motor-estado').addEventListener('click', () => { if ($('#motor-estado').dataset.estado === 'error') reiniciarMotor(); });
+  $('#motor-estado').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && $('#motor-estado').dataset.estado === 'error') { e.preventDefault(); reiniciarMotor(); } });
   function pintarMotor(est, txt) {
     const el = $('#motor-estado');
     el.dataset.estado = est; el.lastElementChild.textContent = txt;
+    el.tabIndex = est === 'error' ? 0 : -1;
+    el.setAttribute('role', est === 'error' ? 'button' : 'status');
   }
   async function procesar(zipFile, excelFile, previo, retirar) {
     const id = nuevoId();
     const [zip, excel] = await Promise.all([zipFile.arrayBuffer(), excelFile.arrayBuffer()]);
     return new Promise((ok, mal) => {
       espera.set(id, { ok, mal });
-      motor.postMessage({ id, zip, excel, zipNombre: zipFile.name, previo: previo ? JSON.stringify(previo) : null, retirar: retirar && retirar.length ? JSON.stringify(retirar) : null }, [zip, excel]);
+      motor.postMessage({ id, zip, excel, zipNombre: zipFile.name, previo: previo ? JSON.stringify(previo) : null, retirar: retirar && retirar.length ? JSON.stringify(retirar) : null, cantidadUno: !!($('#opt-cantidad-uno') && $('#opt-cantidad-uno').checked) }, [zip, excel]);
     });
   }
+
+  try {
+    const optCU = $('#opt-cantidad-uno');
+    if (optCU) {
+      optCU.checked = localStorage.getItem('tedef-cantidad-uno') === '1';
+      optCU.addEventListener('change', () => { try { localStorage.setItem('tedef-cantidad-uno', optCU.checked ? '1' : '0'); } catch (e) {} });
+    }
+  } catch (e) {}
 
   // ---------- IndexedDB ----------
   let dbp;
@@ -131,8 +185,8 @@
     actualizarBotones();
   }
   function actualizarBotones() {
-    $('#btn-corregir').disabled = !(estado.zip && estado.excel && estado.motorListo);
-    $('#btn-verificar').disabled = !(reenv.zip && reenv.excel && estado.motorListo);
+    $('#btn-corregir').disabled = !(estado.zip && estado.excel);
+    $('#btn-verificar').disabled = !(reenv.zip && reenv.excel);
     if (estado.zip && estado.excel && !estado.motorListo) mensaje('#mensaje-subir', 'El motor todavía está cargando… (solo la primera vez tarda unos segundos)');
     else if (estado.motorListo && $('#mensaje-subir').textContent.startsWith('El motor')) mensaje('#mensaje-subir', '');
   }
@@ -151,11 +205,14 @@
   const retirables = (R) => [...new Set((R.avisos || []).filter((x) => x.clave === 'medicamento' || x.clave === 'procedimiento').map((x) => x.factura))];
 
   async function correr(zipFile, excelFile, previoReg, titulo, retirar) {
-    const permisoCarpeta = await pedirPermisoCarpeta();   // necesita el clic del usuario: se pide antes
     $('#procesando-tit').textContent = titulo;
     $('#procesando-detalle').textContent = zipFile.name;
+    $('#btn-cancelar-proceso').hidden = true;
     mostrar('procesando');
-    const m = await procesar(zipFile, excelFile, previoReg ? previoReg.resumen : null, retirar);
+    const tardanza = setTimeout(() => { $('#btn-cancelar-proceso').hidden = false; $('#procesando-detalle').textContent = `${zipFile.name} · está tardando más de lo normal; puedes cancelar y reintentar`; }, 20000);
+    let m;
+    try { m = await procesar(zipFile, excelFile, previoReg ? previoReg.resumen : null, retirar); } finally { clearTimeout(tardanza); }
+    const permisoCarpeta = await permisoSilencioso();   // nunca abre avisos del navegador: si no hay permiso, el lote se guarda con el botón
     const reg = {
       id: m.id,
       creado: Date.now(),
@@ -175,7 +232,8 @@
 
   $('#form-subir').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!(estado.zip && estado.excel && estado.motorListo)) return;
+    if (!(estado.zip && estado.excel)) return;
+    if (!estado.motorListo) { mensaje('#mensaje-subir', 'El motor todavía no está listo. Espera a que arriba diga "Listo para corregir"; si dice que falló, tócalo para reintentar.', true); return; }
     try {
       const reg = await correr(estado.zip, estado.excel, null, 'Corrigiendo el lote…');
       estado.zip = null; estado.excel = null; pintarRanuras();
@@ -335,6 +393,15 @@
     $('#carpeta-txt').innerHTML = carpeta
       ? `Cada lote final se guarda en <b>${esc(carpeta.name)}</b>, en su propia carpeta con las tramas sueltas.`
       : 'Elige una carpeta de esta computadora: cada lote final se guarda ahí en su propia carpeta con las tramas sueltas.';
+  }
+  async function permisoSilencioso() {
+    if (!carpeta) return false;
+    try {
+      return await Promise.race([
+        carpeta.queryPermission({ mode: 'readwrite' }).then((r) => r === 'granted'),
+        new Promise((ok) => setTimeout(() => ok(false), 1500)),
+      ]);
+    } catch { return false; }
   }
   async function pedirPermisoCarpeta() {
     if (!carpeta) return false;
@@ -572,7 +639,8 @@
   $('#btn-retirar').addEventListener('click', async () => {
     const reg = estado.registro;
     const sel = $$('.sel-retiro').filter((c) => c.checked).map((c) => c.value);
-    if (!reg || !estado.motorListo) return;
+    if (!reg) return;
+    if (!estado.motorListo) { mensaje('#mensaje-retiro', 'El motor todavía no está listo. Espera a que arriba diga "Listo para corregir".', true); return; }
     if (!sel.length) { mensaje('#mensaje-retiro', 'Marca al menos una factura para retirar.', true); return; }
     if (!reg.originales) { mensaje('#mensaje-retiro', 'Este lote es antiguo y no guardó los archivos originales. Súbelo de nuevo.', true); return; }
     try {
@@ -671,7 +739,8 @@
   $('#form-reenvio').addEventListener('submit', async (e) => {
     e.preventDefault();
     const anterior = estado.registro;
-    if (!(reenv.zip && reenv.excel && anterior && estado.motorListo)) return;
+    if (!(reenv.zip && reenv.excel && anterior)) return;
+    if (!estado.motorListo) { mensaje('#mensaje-reenvio', 'El motor todavía no está listo. Espera a que arriba diga "Listo para corregir".', true); return; }
     try {
       const reg = await correr(reenv.zip, reenv.excel, anterior, 'Verificando el lote corregido…');
       pintarResultado(reg);
@@ -704,6 +773,16 @@
   $$('.pestana').forEach((p) => p.addEventListener('click', () => seleccionarPestana(p.dataset.pestana)));
 
   // ---------- inicio ----------
+  $('#btn-cancelar-proceso').addEventListener('click', () => {
+    reiniciarMotor();
+    mostrar('subir');
+    mensaje('#mensaje-subir', 'Se canceló. El motor se está reiniciando; cuando diga "Listo para corregir", vuelve a pulsar Corregir lote.', true);
+  });
+  if (location.protocol === 'file:') {
+    mensaje('#mensaje-subir', 'Abriste la página como archivo del disco y así no funciona. Entra por la dirección de Vercel, o ejecuta npm start y abre http://localhost:3000.', true);
+  } else if (!window.Worker || !window.WebAssembly) {
+    mensaje('#mensaje-subir', 'Este navegador es muy antiguo para el motor de corrección. Usa Chrome o Edge actualizados.', true);
+  }
   iniciarMotor();
   pintarRanuras();
   pintarRanurasReenvio();

@@ -21,7 +21,7 @@ from .fixedwidth import get_field, set_field, num, money
 from .matcher import find_single_record, lines_for_numdoc
 from .avisos_codigos import linea_protegida
 from .gastos_calc import (recalcular_gastos_prestacion, advertir_si_rompe_tolerancia, campos_a_no_tocar,
-                           resolver_ambiguos_por_lote, _resolucion_individual, campo_consistente)
+                           resolver_ambiguos_para_prestacion, _resolucion_individual, campo_consistente)
 
 TOLERANCIA_MAX = 0.25  # margen permitido por la norma para T3/T4 (campo 19/15)
 
@@ -249,7 +249,7 @@ def fix_base_imponible_for_numdoc(numdoc, dfac_lines, date_lines, dser_lines, df
     # mientras Honorarios seguia bloqueado por otras lineas de rubro '15'
     # sin resolver, y el Total se forzo igual pero sin que Honorarios
     # reflejara el ajuste -generando un descuadre nuevo (coError 2088).
-    resueltos_lote = resolver_ambiguos_por_lote(date_lines, dser_lines, dfar_lines)
+    resueltos_lote = resolver_ambiguos_para_prestacion(numdoc, date_lines, dser_lines, dfar_lines)
     campos_bloqueados = campos_a_no_tocar(numdoc, dser_lines, resueltos_lote)
     idx_servicios = []
     for i in idx_servicios_todos:

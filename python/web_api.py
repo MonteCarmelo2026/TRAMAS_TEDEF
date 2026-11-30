@@ -93,7 +93,7 @@ def _txt(v):
     return '' if v is None else str(v)
 
 
-def procesar(zip_path, excel_path, out_dir, modo='avisar', zip_nombre='', previo_json=None, retirar_json=None):
+def procesar(zip_path, excel_path, out_dir, modo='avisar', zip_nombre='', previo_json=None, retirar_json=None, cantidad_uno=False):
     """previo_json: resumen (JSON) del envio anterior del MISMO lote cuando se
     vuelve a subir el lote ya arreglado. Activa el modo reenvio y agrega al
     resumen el bloque 'reenvio' con el veredicto."""
@@ -105,7 +105,7 @@ def procesar(zip_path, excel_path, out_dir, modo='avisar', zip_nombre='', previo
         zip_bytes = f.read()
 
     result = run(zip_bytes=zip_bytes, errores_path_or_bytes=excel_path, modo_codigos=modo, reenvio=reenvio,
-                 previos=(previo or {}).get('avisos') if reenvio else None, retirar_facturas=retirar)
+                 previos=(previo or {}).get('avisos') if reenvio else None, retirar_facturas=retirar, cantidad_uno=bool(cantidad_uno))
     lote = result['lote']
 
     # ---- archivos de salida: mismo orden y nombres que el ZIP original
@@ -200,6 +200,7 @@ def procesar(zip_path, excel_path, out_dir, modo='avisar', zip_nombre='', previo
     facturas_problema = {str(p['factura']).strip() for p in pendientes}
     for v in result['verificacion']:
         facturas_problema.add(v.split(':')[0].strip())
+    cu_facturas = {c['factura'] for c in cambios if 'cantidad 1 x monto' in c['donde']}
     primera = {}
     for e, row in zip(errores, result['errores_reconocidos']):
         clave = row.get('campo_clave')
@@ -213,6 +214,11 @@ def procesar(zip_path, excel_path, out_dir, modo='avisar', zip_nombre='', previo
             else:
                 e['categoria'] = 'aviso'
                 e['accion'] = f"La factura {e['factura']} no viene en este ZIP; no hay nada que corregir aqui."
+        elif (e['factura'] in cu_facturas and e['factura'] not in facturas_problema
+              and e['coerror'] in ('4030', '3030', '4105', '3105')):
+            e['categoria'] = 'corregido'
+            e['accion'] = ("Se aplico la opcion 'cantidad 1 x monto' en esta factura (ver Cambios): "
+                           "la multiplicacion cuadra exacta. La cantidad original queda anotada en el reporte.")
         elif e['factura'] in facturas_problema and e['categoria'] in ('corregido', 'sin_cambio', 'revisar'):
             e['categoria'] = 'revisar'
             e['accion'] = ('La factura quedo con un problema sin resolver al final (ver Pendientes). ' + e['accion'])

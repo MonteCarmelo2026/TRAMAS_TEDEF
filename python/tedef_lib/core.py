@@ -40,6 +40,7 @@ from .gastos_calc import (calcular_suma_real, CAMPO_GASTO_MAP, CAMPOS_AMBIGUOS_P
                            suma_total_real)
 from .matcher import lines_for_numdoc
 from .reports import build_report_xlsx
+from .fix_cantidad_uno import aplicar_cantidad_uno
 from .retirar_facturas import retirar_facturas_con_error_de_codigo, facturas_realmente_retiradas, retirar_facturas_elegidas
 from .avisos_codigos import avisar_errores_de_codigo, texto_avisos, agrupar_avisos, LINEAS_PROTEGIDAS
 from .verificacion_codigos import resolver_avisos, revisar_codigos_lote, advertencias_catalogos
@@ -123,7 +124,7 @@ def _verificar_lote_completo(lote):
 def run(zip_bytes, errores_path_or_bytes, catalogo_path_or_bytes=None,
         cie10_path_or_bytes=None, nomenclador_path_or_bytes=None,
         preguntar_texto=None, elegir_opcion=None, modo_codigos='avisar', retirar_facturas_codigo=None,
-        reenvio=False, previos=None, retirar_facturas=None):
+        reenvio=False, previos=None, retirar_facturas=None, cantidad_uno=False):
     """
     catalogo_path_or_bytes: catalogo GTIN (DS 024-2005-SA), para el error
         de codigo de producto de farmacia.
@@ -321,6 +322,13 @@ def run(zip_bytes, errores_path_or_bytes, catalogo_path_or_bytes=None,
         if not problemas_verificacion:
             break
 
+    # Opcion 'cantidad 1 x monto' (apagada por defecto): solo para lineas que
+    # tras TODAS las correcciones siguen fuera de tolerancia por linea.
+    if cantidad_uno and any('fuera de tolerancia' in p or 'tolerancia acumulada' in p
+                            for p in problemas_verificacion):
+        aplicar_cantidad_uno(lote, cambios)
+        problemas_verificacion = _verificar_lote_completo(lote)
+
     # c) Codigos GTIN de Tabla 4 (interactivo si hay catalogo)
     if catalogo_path_or_bytes:
         fix_gtin(lote, error_rows, catalogo, by_code, cambios, pendientes,
@@ -508,6 +516,7 @@ def run(zip_bytes, errores_path_or_bytes, catalogo_path_or_bytes=None,
         'pasadas': pasadas_realizadas,
         'lote_numero': lote_numero,
         'modo_codigos': modo_codigos,
+        'cantidad_uno': bool(cantidad_uno),
         'facturas_retiradas': facturas_retiradas,
         'lote': lote,
     }

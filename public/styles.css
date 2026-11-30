@@ -335,3 +335,10 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .otras > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--tinta-2, inherit); padding: 4px 0; }
 .otras[open] > summary { margin-bottom: 10px; }
 .retirada-lista { margin: 10px 0 0; padding-left: 18px; font-size: 13px; }
+
+.barra-estado[data-estado="error"] { cursor: pointer; text-decoration: underline; color: var(--peligro); font-weight: 600; }
+.barra-estado[data-estado="error"] span:last-child { display: inline !important; }
+
+.opcion-extra{display:flex;gap:.6rem;align-items:flex-start;margin:.9rem 0 0;padding:.7rem .85rem;border:1px solid var(--borde,#d8dee4);border-radius:10px;font-size:.92rem;cursor:pointer}
+.opcion-extra input{margin-top:.2rem;flex:none}
+.opcion-extra small{display:block;margin-top:.2rem;opacity:.75;font-weight:400;line-height:1.35}
