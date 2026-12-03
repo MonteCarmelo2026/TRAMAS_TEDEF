@@ -312,6 +312,10 @@ def fix_cie10(lote, error_rows, catalogo, by_code, reporte, pendientes,
 
         es_diagnostico_asociado = 'diagnostico asociado' in campo_txt or 'diagnóstico asociado' in campo_txt
         es_cie10 = 'cie10' in campo_txt or 'cie10' in descripcion_error or 'diagn' in campo_txt
+        # 'Correlativo del diagnostico' (coError 7100) es un error de ORDEN de
+        # Tabla 7, no de codigo CIE10: lo resuelve fix_diagnosticos_orden.
+        if 'correlativo' in campo_txt and 'diagn' in campo_txt:
+            continue
         if not es_cie10 and not es_diagnostico_asociado:
             continue
 

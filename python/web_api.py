@@ -81,7 +81,7 @@ def _categoria(row):
     if estado == 'No reconocido':
         return 'no_reconocido'
     if row.get('_aplicado') or any(k in accion for k in (
-            'se ajusto', 'se movio', 'se corrigio', 'se reemplazo', 'se recalcularon', 'se reordenaron')):
+            'se ajusto', 'se movio', 'se corrigio', 'se corrigieron', 'se reemplazo', 'se recalcularon', 'se reordenaron')):
         return 'corregido'
     if 'no se requirio' in accion or 'ya cuadraba' in accion or 'ya coincidia' in accion \
             or 'dentro de' in accion:
