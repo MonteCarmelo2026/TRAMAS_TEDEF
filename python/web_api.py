@@ -200,7 +200,7 @@ def procesar(zip_path, excel_path, out_dir, modo='avisar', zip_nombre='', previo
     facturas_problema = {str(p['factura']).strip() for p in pendientes}
     for v in result['verificacion']:
         facturas_problema.add(v.split(':')[0].strip())
-    cu_facturas = {c['factura'] for c in cambios if 'cantidad 1 x monto' in c['donde']}
+    cu_facturas = {c['factura'] for c in cambios if 'cantidad 1 x monto' in c['donde'] or 'ajuste de precio unitario a monto' in c['donde']}
     primera = {}
     for e, row in zip(errores, result['errores_reconocidos']):
         clave = row.get('campo_clave')
@@ -217,8 +217,8 @@ def procesar(zip_path, excel_path, out_dir, modo='avisar', zip_nombre='', previo
         elif (e['factura'] in cu_facturas and e['factura'] not in facturas_problema
               and e['coerror'] in ('4030', '3030', '4105', '3105')):
             e['categoria'] = 'corregido'
-            e['accion'] = ("Se aplico la opcion 'cantidad 1 x monto' en esta factura (ver Cambios): "
-                           "la multiplicacion cuadra exacta. La cantidad original queda anotada en el reporte.")
+            e['accion'] = ("Se ajusto el precio unitario (o la cantidad, si activaste la opcion) en esta factura (ver Cambios): "
+                           "la multiplicacion queda dentro de la tolerancia.")
         elif e['factura'] in facturas_problema and e['categoria'] in ('corregido', 'sin_cambio', 'revisar'):
             e['categoria'] = 'revisar'
             e['accion'] = ('La factura quedo con un problema sin resolver al final (ver Pendientes). ' + e['accion'])

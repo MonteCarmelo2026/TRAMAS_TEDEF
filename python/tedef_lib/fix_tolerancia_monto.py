@@ -29,7 +29,7 @@ from .fix_base_imponible import fix_base_imponible_for_numdoc, UMBRAL_AJUSTE_SEG
 from .fix_monto_exonerado import fix_monto_exonerado_for_numdoc
 from .gastos_calc import campo_de_servicio, campo_consistente
 
-MARGEN_LINEA = 0.25   # tolerancia oficial por linea (4030/3030)
+MARGEN_LINEA = 0.249  # TEDEF rechaza una desviacion de EXACTAMENTE 0.25: el limite es estricto (< 0.25)
 MARGEN_SEGURO = 0.24  # destino al corregir: 1 centimo dentro del margen
 from .gastos_calc import recalcular_gastos_prestacion
 

@@ -23,7 +23,7 @@ from .avisos_codigos import linea_protegida
 from .gastos_calc import (recalcular_gastos_prestacion, advertir_si_rompe_tolerancia, campos_a_no_tocar,
                            resolver_ambiguos_para_prestacion, _resolucion_individual, campo_consistente)
 
-TOLERANCIA_MAX = 0.25  # margen permitido por la norma para T3/T4 (campo 19/15)
+TOLERANCIA_MAX = 0.249  # margen permitido por la norma para T3/T4 (campo 19/15)
 
 # LIMITE DE SEGURIDAD: un ajuste de Base Imponible mayor a esto YA NO es un
 # redondeo de centimos, es sintoma de un problema real de datos (p.ej. un

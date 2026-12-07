@@ -76,7 +76,7 @@ def _corregir_numdoc(numdoc, dser_lines, dfar_lines):
                 if cant <= 0 or nuevo_unit <= 0:
                     continue
                 desv_nueva, _, _ = _desv_linea(lines[i], spec, campo_cant, unitario=nuevo_unit)
-                if abs(desv_nueva) > MARGEN:
+                if abs(desv_nueva) > 0.249:
                     continue  # romperia la tolerancia de la propia linea
                 acum_nuevo = round(acum - desv_vieja + desv_nueva, 2)
                 if abs(acum_nuevo) >= abs(acum):

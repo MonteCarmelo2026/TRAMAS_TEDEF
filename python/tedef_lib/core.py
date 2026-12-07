@@ -40,7 +40,7 @@ from .gastos_calc import (calcular_suma_real, CAMPO_GASTO_MAP, CAMPOS_AMBIGUOS_P
                            suma_total_real)
 from .matcher import lines_for_numdoc
 from .reports import build_report_xlsx
-from .fix_cantidad_uno import aplicar_cantidad_uno
+from .fix_cantidad_uno import aplicar_cantidad_uno, ajustar_precio_a_monto
 from .retirar_facturas import retirar_facturas_con_error_de_codigo, facturas_realmente_retiradas, retirar_facturas_elegidas
 from .avisos_codigos import avisar_errores_de_codigo, texto_avisos, agrupar_avisos, LINEAS_PROTEGIDAS
 from .verificacion_codigos import resolver_avisos, revisar_codigos_lote, advertencias_catalogos
@@ -112,7 +112,7 @@ def _verificar_lote_completo(lote):
             for i in lines_for_numdoc(lines, spec, numdoc):
                 exacto = round(num(get_field(lines[i], spec, campo_cant)) * num(get_field(lines[i], spec, 'MontoUnitario')), 2)
                 desv = round(num(get_field(lines[i], spec, 'MontoPresentado')) - exacto, 2)
-                if abs(desv) > 0.25 + 1e-9:
+                if abs(desv) > 0.249 + 1e-9:
                     problemas.append(f"{numdoc}: {etiqueta} linea {i + 1} fuera de tolerancia ({desv:+.2f})")
         acum = desviacion_acumulada(numdoc, dser_lines, dfar_lines)
         if abs(acum) > MARGEN_TOL + 1e-9:
@@ -321,6 +321,12 @@ def run(zip_bytes, errores_path_or_bytes, catalogo_path_or_bytes=None,
         problemas_verificacion = _verificar_lote_completo(lote)
         if not problemas_verificacion:
             break
+
+    # Paso por defecto: lineas que siguen fuera de tolerancia porque su precio
+    # unitario no reproduce el monto presentado (que ya no se puede mover).
+    if any('fuera de tolerancia' in p or 'tolerancia acumulada' in p for p in problemas_verificacion):
+        if ajustar_precio_a_monto(lote, cambios):
+            problemas_verificacion = _verificar_lote_completo(lote)
 
     # Opcion 'cantidad 1 x monto' (apagada por defecto): solo para lineas que
     # tras TODAS las correcciones siguen fuera de tolerancia por linea.

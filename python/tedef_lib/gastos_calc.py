@@ -300,6 +300,15 @@ SERVICIOS_AMBIGUOS_RESUELTOS = {
     # lo reseteara a 0.00 sin darse cuenta de que ya estaba bien.
     'topografia corneal computarizada': 'GastoImagenes',
 
+    # rubro '15': "OBSERVACION 3 PRIMERAS HORAS (POR HORA)" (cod. 100407) ->
+    # GastoHoteleria (grupo 3, "Hoteleria, Servicio Clinico y Topico").
+    # Confirmado por el propio validador: lote 1000915, F00500005839, coError
+    # 2103 sobre el campo 37 (Gasto por Hoteleria, Servicio Clinico y Topico)
+    # declarado 0.00: exige que ese campo sea igual a la sumatoria de los
+    # servicios agrupados en el grupo 3, y el unico servicio de la prestacion
+    # fuera de Honorarios era esta observacion (S/ 50.00).
+    'observacion 3 primeras horas (por hora)': 'GastoHoteleria',
+
     # Los siguientes 6 servicios de rubro '15' quedan confirmados como
     # GastoHonorarios (grupo 1, "procedimientos medicos o quirurgicos"):
     # son pruebas FUNCIONALES realizadas directamente por el medico con un
